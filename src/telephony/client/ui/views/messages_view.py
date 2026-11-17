@@ -356,15 +356,7 @@ class MessagesView(Adw.Bin):
             if custom_name:
                 name = custom_name
         else:
-            norm = normalize_number(target)
-            if self.db.is_blocked(norm, kind="any"):
-                name = _("Blocked Number")
-            else:
-                custom_name = self.db.get_group_name([target])
-                if custom_name:
-                    name = custom_name
-                else:
-                    name = self.app_window.eds.get_display_name(target) or _("Unknown")
+            name = self.single_chat_title(target)
 
         if name == "Unknown":
             name = _("Unknown")
@@ -490,6 +482,22 @@ class MessagesView(Adw.Bin):
         self.blocked_numbers = self.load_blocked_numbers()
         self.refresh_list()
 
+    def single_chat_title(self, number):
+        if self.db.is_blocked(normalize_number(number), kind="any"):
+            return _("Blocked Number")
+
+        custom_name = self.db.get_group_name([number])
+        if custom_name:
+            return custom_name
+
+        contact = self.app_window.eds.get_display_name(number)
+        if not contact or contact == "Unknown":
+            return self.nameless_title(number)
+        return contact
+
+    def nameless_title(self, number):
+        return _("Unknown") if self.show_numbers else str(number)
+
     def on_show_numbers_changed(self, _settings, _key):
         self.show_numbers = self.app_window.gsettings_mgr.get_setting("show_numbers_in_message_list") != "false"
         self.refresh_list()
@@ -532,11 +540,7 @@ class MessagesView(Adw.Bin):
         else:
             target_number = self.check_and_clear_notification(canonical_target)
             chat_tag = f"chat_{target_number}"
-            custom_name = self.db.get_group_name([target_number])
-            if custom_name:
-                name = custom_name
-            elif not name or name == target_number:
-                name = self.app_window.eds.get_display_name(target_number) or target_number
+            name = self.single_chat_title(target_number)
 
         if name == "Unknown":
             name = _("Unknown")
