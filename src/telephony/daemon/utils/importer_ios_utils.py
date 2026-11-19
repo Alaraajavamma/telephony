@@ -30,6 +30,8 @@ def import_ios_sms(db_manager, file_path, manifest_path=None, backup_dir=None):
         return False, _("File not found.")
 
     count = 0
+    unreadable = 0
+    already_here = 0
     try:
         conn = sqlite3.connect(file_path)
         conn.row_factory = sqlite3.Row
@@ -104,6 +106,7 @@ def import_ios_sms(db_manager, file_path, manifest_path=None, backup_dir=None):
             db_c.execute("SELECT remote_number, body, timestamp, direction FROM messages")
             existing_messages = Counter((r[0], r[1], r[2], r[3]) for r in db_c.fetchall())
 
+        considered = len(rows)
         for row in rows:
             try:
                 row_dict = dict(row)
@@ -117,7 +120,7 @@ def import_ios_sms(db_manager, file_path, manifest_path=None, backup_dir=None):
                 if text is None:
                     text = ""
                 is_from_me = get_value(row_dict, ["is_from_me", "type", "direction"], 0)
-                date = get_value(row_dict, ["date", "time", "timestamp"], 0)
+                date = get_value(row_dict, ["date", "time", "timestamp"])
 
                 dir_str = "outgoing" if is_from_me in (1, "1", True) else "incoming"
 
@@ -129,15 +132,18 @@ def import_ios_sms(db_manager, file_path, manifest_path=None, backup_dir=None):
                     time_str = format_timestamp(datetime.fromtimestamp(unix_ts))
                 except Exception as e:
                     logger.warning(f"[Importer] Error parsing iOS message date {date}: {e}")
-                    time_str = format_timestamp()
+                    time_str = None
 
                 if not norm_number or not dir_str or not time_str:
                     logger.warning("[Importer] Skipping iOS message: missing required details")
+                    if not time_str:
+                        unreadable += 1
                     continue
 
                 sig = (norm_number, str(text), time_str, dir_str)
                 if existing_messages[sig]:
                     existing_messages[sig] -= 1
+                    already_here += 1
                     continue
 
                 sender = "Me" if dir_str == "outgoing" else norm_number
@@ -188,6 +194,10 @@ def import_ios_sms(db_manager, file_path, manifest_path=None, backup_dir=None):
             count = len(to_insert)
 
         conn.close()
+        if unreadable and unreadable == considered:
+            logger.error("[Importer] No message carried a readable time")
+            return False, _("Import failed.")
+
         return True, _("Imported {count} messages from iOS backup.").format(count=count)
     except Exception as e:
         logger.error(f"[Importer] Error importing iOS SMS: {e}")
@@ -199,6 +209,8 @@ def import_ios_calls(db_manager, file_path):
         return False, _("File not found.")
 
     count = 0
+    unreadable = 0
+    already_here = 0
     try:
         conn = sqlite3.connect(file_path)
         conn.row_factory = sqlite3.Row
@@ -236,6 +248,7 @@ def import_ios_calls(db_manager, file_path):
             db_c.execute("SELECT number, timestamp, duration, direction FROM history")
             existing_calls = Counter((r[0], r[1], r[2], r[3]) for r in db_c.fetchall())
 
+        considered = len(rows)
         for row in rows:
             try:
                 row_dict = dict(row)
@@ -249,7 +262,7 @@ def import_ios_calls(db_manager, file_path):
                 originated = get_value(row_dict, ["ZORIGINATED", "originated", "direction"], 0)
                 answered = get_value(row_dict, ["ZANSWERED", "answered", "status"], 1)
                 duration = get_value(row_dict, ["ZDURATION", "duration", "length"], 0)
-                date = get_value(row_dict, ["ZDATE", "date", "time", "timestamp"], 0)
+                date = get_value(row_dict, ["ZDATE", "date", "time", "timestamp"])
 
                 if originated in (1, "1", True):
                     dir_str = "outgoing"
@@ -263,22 +276,25 @@ def import_ios_calls(db_manager, file_path):
                     time_str = format_timestamp(datetime.fromtimestamp(unix_ts))
                 except Exception as e:
                     logger.warning(f"[Importer] Error parsing iOS call date {date}: {e}")
-                    time_str = format_timestamp()
+                    time_str = None
 
                 norm_number = normalize_number(str(phone))
+                if not norm_number or not time_str:
+                    logger.warning("[Importer] Skipping iOS call: missing required details")
+                    if not time_str:
+                        unreadable += 1
+                    continue
 
                 sig = (norm_number, time_str, duration, dir_str)
                 if existing_calls[sig]:
                     existing_calls[sig] -= 1
+                    already_here += 1
                     continue
 
                 real_name = "Unknown"
                 if db_manager.eds:
                     real_name = db_manager.eds.get_contact_name(norm_number) or "Unknown"
 
-                if not norm_number or not dir_str or not time_str:
-                    logger.warning("[Importer] Skipping iOS call: missing required details (timestamp missing)")
-                    continue
                 to_insert.append((norm_number, real_name, dir_str, duration, time_str))
 
             except Exception as e:
@@ -295,6 +311,10 @@ def import_ios_calls(db_manager, file_path):
             count = len(to_insert)
 
         conn.close()
+        if unreadable and unreadable == considered:
+            logger.error("[Importer] No call carried a readable time")
+            return False, _("Import failed.")
+
         return True, _("Imported {count} calls from iOS backup.").format(count=count)
     except Exception as e:
         logger.error(f"[Importer] Error importing iOS Calls: {e}")
