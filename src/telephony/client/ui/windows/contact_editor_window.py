@@ -31,6 +31,7 @@ class ContactEditor(Adw.NavigationPage):
         self.switch_fav = None
         self._saving_in_progress = False
         self._destroyed = False
+        self.shown_read_only = False
         super().__init__(title=_("Contact Details"))
         self.connect("hidden", self.on_closed)
         self.connect("showing", self.reload_blocked_numbers)
@@ -132,11 +133,11 @@ class ContactEditor(Adw.NavigationPage):
 
         is_read_only_source = False
         refusal = ""
-        if self.uid:
-            current_source = self.uid.split(":", 1)[0] if ":" in self.uid else None
-            if current_source in self.eds.read_only_source_uids():
-                is_read_only_source = True
-                refusal = self.eds.read_only_reason(current_source)
+        current_source = self.contact_source()
+        if current_source and current_source in self.eds.read_only_source_uids():
+            is_read_only_source = True
+            refusal = self.eds.read_only_reason(current_source)
+        self.shown_read_only = is_read_only_source
 
         if self.mode == "VIEW":
             header.set_show_end_title_buttons(True)
@@ -329,12 +330,24 @@ class ContactEditor(Adw.NavigationPage):
         page.add(grp)
 
         self.source_toggles = {}
-        sources = self.eds.get_sources_info()
-        enabled = [s for s in sources if s["enabled"]]
+        self.eds.sources_info_async(lambda sources: self.fill_address_books(grp, sources))
 
-        current_source = None
-        if self.uid and ":" in self.uid:
-            current_source = self.uid.split(":", 1)[0]
+    def contact_source(self):
+        if not self.uid or ":" not in self.uid:
+            return None
+        return self.uid.split(":", 1)[0]
+
+    def fill_address_books(self, grp, sources):
+        if self._destroyed:
+            return
+
+        current_source = self.contact_source()
+        now_read_only = bool(current_source) and current_source in self.eds.read_only_source_uids()
+        if now_read_only != self.shown_read_only:
+            GLib.idle_add(lambda: (not self._destroyed and self.refresh_ui()) or False)
+            return
+
+        enabled = [s for s in sources if s["enabled"]]
 
         if self.mode == "VIEW":
             found = False
