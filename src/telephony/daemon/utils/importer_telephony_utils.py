@@ -28,7 +28,6 @@ CALL_COLUMNS = ("number", "name", "direction", "duration", "timestamp",
                 "anonymous", "multiparty", "transferred", "disconnect_reason")
 
 
-
 def table_names(connection):
     cursor = connection.cursor()
     cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
