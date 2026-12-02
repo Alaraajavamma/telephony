@@ -351,7 +351,7 @@ class MmsManager(GObject.Object):
         path = self.send_mms(recipients, body=body, attachment_paths=attachment_paths)
         if not path:
             self.db.update_message_status(row_id, "failed")
-            return
+            return False
 
         delivery_recipients = {}
         delivery_reports_enabled = (
@@ -373,9 +373,10 @@ class MmsManager(GObject.Object):
 
         if state is not None:
             self.resolve_mms(row_id, state, path, delivery_recipients)
-            return
+            return True
 
         GLib.timeout_add_seconds(MMS_RESOLVE_TIMEOUT_SECONDS, self.timeout_mms, row_id)
+        return True
 
     def resolve_mms(self, row_id, state, path=None, delivery_recipients=None):
         status = "sent" if state == "sent" else "failed"
