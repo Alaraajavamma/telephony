@@ -1339,6 +1339,9 @@ class TelephonyDaemonDBus:
     def run_import(self, invocation, task):
         def done(result):
             success, msg = result
+            if success and self.db:
+                GLib.idle_add(self.db.emit, "messages-updated", "", "import")
+                GLib.idle_add(self.db.emit, "history-updated")
             invocation.return_value(GLib.Variant("(bs)", (success, msg)))
 
         def failed(error):
