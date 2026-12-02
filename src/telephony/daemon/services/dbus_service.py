@@ -1427,12 +1427,11 @@ class TelephonyDaemonDBus:
         except Exception as e:
             logger.warning(f"Failed to parse attachments: {e}")
 
+        numbers = [n.strip() for n in number.split(",") if n.strip()]
         success = False
-        if self.app and self.app.mms:
-            numbers = [n.strip() for n in number.split(",") if n.strip()]
+        if numbers and self.app and self.app.mms:
             row_id = self.db.add_message(number, "outgoing", text, status="sending", attachments=attachments, sender="Me")
-            self.app.mms.send_mms_tracked(numbers, text, attachments, row_id)
-            success = True
+            success = self.app.mms.send_mms_tracked(numbers, text, attachments, row_id)
         invocation.return_value(GLib.Variant("(b)", (success,)))
 
     def handle_getsetting(self, parameters, invocation):

@@ -9,7 +9,7 @@
 
 from gettext import gettext as _
 from gi.repository import GLib, Gio
-from telephony.cli.cli_utils import get_proxy
+from telephony.cli.cli_utils import get_proxy, report
 from telephony.shared.utils.translation_utils import install_i18n
 
 NOTIFICATIONS_BUS = "org.freedesktop.Notifications"
@@ -50,11 +50,8 @@ def cmd_clear_everything(args):
 def cmd_delete_addressbook(args):
     proxy = get_proxy()
     res = proxy.call_sync("DeleteAddressBook", GLib.Variant("(s)", (args.source_uid,)), Gio.DBusCallFlags.NONE, -1, None)
-    success = res.unpack()[0]
-    if success:
-        print(f"Address book {args.source_uid} deleted.")
-    else:
-        print(f"Failed to delete address book {args.source_uid}.")
+    report(res.unpack()[0], f"Address book {args.source_uid} deleted.",
+           f"Failed to delete address book {args.source_uid}.")
 
 
 def cmd_import_chatty(args):

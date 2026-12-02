@@ -9,7 +9,7 @@
 
 import json
 from gi.repository import GLib, Gio
-from telephony.cli.cli_utils import get_proxy
+from telephony.cli.cli_utils import get_proxy, report
 
 DIAL_REPLY_TIMEOUT_MS = 30000
 
@@ -18,10 +18,7 @@ def cmd_dial(args):
     proxy = get_proxy()
     res = proxy.call_sync("Dial", GLib.Variant("(sb)", (args.number, False)), Gio.DBusCallFlags.NONE, DIAL_REPLY_TIMEOUT_MS, None)
     success, message = res.unpack()
-    if success:
-        print(f"Dialing {args.number}...")
-    else:
-        print(f"Failed to dial {args.number}: {message}")
+    report(success, f"Dialing {args.number}...", f"Failed to dial {args.number}: {message}")
 
 
 def cmd_answer(args):
