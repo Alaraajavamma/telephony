@@ -1402,7 +1402,8 @@ class TelephonyDaemonDBus:
     def handle_getmessages(self, parameters, invocation):
         number, limit = parameters.unpack()
         rows = self.db.get_chat_messages(number, limit=limit) if self.db else []
-        data = [{"id": r[0], "direction": r[1], "body": r[2], "status": r[4], "timestamp": r[3]} for r in rows]
+        data = [{"id": r[0], "direction": r[1], "body": r[2], "status": r[4], "timestamp": r[3],
+                 "subject": r[5], "attachments": r[6], "sender": r[7]} for r in rows]
         invocation.return_value(GLib.Variant("(s)", (json.dumps(data, cls=DateTimeEncoder),)))
 
     def handle_getcontacts(self, parameters, invocation):
