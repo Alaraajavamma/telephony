@@ -29,7 +29,6 @@ def normalize_number(number, permissive=False):
 @lru_cache(maxsize=4096)
 def normalize_number_cached(number, region, permissive=False):
     if not number:
-        logger.warning("[Utils] normalize_number: Input is empty")
         return ""
 
     number_str = str(number).strip()
