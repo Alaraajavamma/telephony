@@ -723,11 +723,31 @@ class ChatBubbleFactory:
                     m_box.last_paths = []
 
                 target_w["lbl_msg"].set_markup("")
+                target_w["menu_ctx"] = None
 
     @staticmethod
     def teardown(factory, list_item):
-        if (list_item.get_child() is not None) and list_item.widgets:
-            for w in list_item.widgets.values():
-                w.unparent()
+        """Undo setup, including the menu each bubble carries.
+
+        A bubble reaches its menu button, which reaches the actions, which answer
+        through a function holding the bubble, so a row keeps itself alive once built.
+        """
+        held = list_item.widgets
+        if held:
+            for side in ("incoming", "outgoing"):
+                bubble = held.get(side)
+                if not bubble:
+                    continue
+                button = bubble.get("btn_menu")
+                if button:
+                    button.set_create_popup_func(None)
+                    button.insert_action_group("bubble", None)
+                bubble["menu_ctx"] = None
+
+            for key in ("stack", "div_lbl"):
+                widget = held.get(key)
+                if widget is not None:
+                    widget.unparent()
+
             list_item.widgets = None
         list_item.set_child(None)

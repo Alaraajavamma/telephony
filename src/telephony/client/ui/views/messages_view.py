@@ -567,6 +567,7 @@ class MessagesView(Adw.Bin):
         created_page = self.active_chat_page
 
         def on_pop(p):
+            created_page.release()
             if self.active_chat_page is created_page:
                 self.active_chat_number = None
                 self.active_chat_page = None
