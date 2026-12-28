@@ -40,6 +40,8 @@ class ChatPage(Gtk.Box):
     def __init__(self, db, app_window, number_or_list, messages_view, contact_name="", target_id=None, unread_count=0, prefill_text=None, prefill_attachments=None):
         self._read_timer = None
         self._refresh_timer = None
+        self.own_signals = []
+        self._torn_down = False
         self.focus_handler_id = None
         self.search_timer = None
         self.search_token = 0
@@ -93,8 +95,8 @@ class ChatPage(Gtk.Box):
 
         if self.app_window:
             self.focus_handler_id = self.app_window.connect("notify::is-active", lambda obj, pspec: self.on_window_focus_changed(obj, pspec))
-            self.connect("map", self.on_map)
-            self.connect("unmap", self.on_unmap)
+            self.own_signals.append((self, self.connect("map", self.on_map)))
+            self.own_signals.append((self, self.connect("unmap", self.on_unmap)))
 
         self.db_signals = []
         self.eds_signals = []
@@ -157,7 +159,7 @@ class ChatPage(Gtk.Box):
         self._details_built = False
         self._block_buttons = {}
         self._block_labels = {}
-        self.btn_menu.connect("toggled", self.ensure_details_panel)
+        self.own_signals.append((self.btn_menu, self.btn_menu.connect("toggled", self.ensure_details_panel)))
         self.btn_menu.bind_property("active", self.details_revealer, "reveal-child", GObject.BindingFlags.BIDIRECTIONAL)
         self.append(self.details_revealer)
 
@@ -167,20 +169,20 @@ class ChatPage(Gtk.Box):
         self.search_bar.connect_entry(self.search_entry)
 
         self.btn_search.bind_property("active", self.search_bar, "search-mode-enabled", GObject.BindingFlags.BIDIRECTIONAL)
-        self.search_entry.connect("search-changed", self.on_search_changed)
+        self.own_signals.append((self.search_entry, self.search_entry.connect("search-changed", self.on_search_changed)))
         self.append(self.search_bar)
 
         def on_btn_search_toggled(btn):
             if btn.get_active() and self.btn_menu.get_active():
                 self.btn_menu.set_active(False)
-        self.btn_search.connect("toggled", on_btn_search_toggled)
+        self.own_signals.append((self.btn_search, self.btn_search.connect("toggled", on_btn_search_toggled)))
 
         def on_btn_menu_toggled(btn):
             if btn.get_active() and self.btn_search.get_active():
                 self.btn_search.set_active(False)
             if btn.get_active():
                 self.refresh_recipient_call_buttons()
-        self.btn_menu.connect("toggled", on_btn_menu_toggled)
+        self.own_signals.append((self.btn_menu, self.btn_menu.connect("toggled", on_btn_menu_toggled)))
 
         self.store = Gio.ListStore(item_type=MessageItem)
 
@@ -190,8 +192,8 @@ class ChatPage(Gtk.Box):
         self.selection = Gtk.NoSelection(model=self.filter_model)
 
         factory = Gtk.SignalListItemFactory()
-        factory.connect("setup", self.on_factory_setup)
-        factory.connect("bind", self.on_factory_bind)
+        self.own_signals.append((factory, factory.connect("setup", self.on_factory_setup)))
+        self.own_signals.append((factory, factory.connect("bind", self.on_factory_bind)))
         factory.connect("unbind", ChatBubbleFactory.unbind)
         factory.connect("teardown", ChatBubbleFactory.teardown)
 
@@ -206,7 +208,7 @@ class ChatPage(Gtk.Box):
             if self.btn_search.get_active() and not self.search_entry.get_text():
                 self.btn_search.set_active(False)
 
-        dismiss.connect("pressed", dismiss_top_panels)
+        self.own_signals.append((dismiss, dismiss.connect("pressed", dismiss_top_panels)))
         self.scrolled.add_controller(dismiss)
 
         self.scrolled.add_css_class("inverted-list")
@@ -242,7 +244,7 @@ class ChatPage(Gtk.Box):
         self.append(self.content_stack)
 
         self.v_adj = self.scrolled.get_vadjustment()
-        self.v_adj.connect("value-changed", self.on_scroll_changed)
+        self.own_signals.append((self.v_adj, self.v_adj.connect("value-changed", self.on_scroll_changed)))
 
         self.att_scrolled = Gtk.ScrolledWindow()
         self.att_scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
@@ -287,17 +289,17 @@ class ChatPage(Gtk.Box):
         input_box.set_valign(Gtk.Align.END)
 
         btn_attach = Gtk.Button(icon_name="pan-up-symbolic", css_classes=["circular", "suggested-action"])
-        btn_attach.connect("clicked", lambda b: GLib.idle_add(lambda: self.media_controller.on_attach_clicked(b) or False))
+        self.own_signals.append((btn_attach, btn_attach.connect("clicked", lambda b: GLib.idle_add(lambda: self.media_controller.on_attach_clicked(b) or False))))
         btn_attach.set_valign(Gtk.Align.CENTER)
         input_box.append(btn_attach)
 
         self.msg_buffer = Gtk.TextBuffer()
-        self.msg_buffer.connect("changed", self.on_input_changed)
+        self.own_signals.append((self.msg_buffer, self.msg_buffer.connect("changed", self.on_input_changed)))
 
         self.msg_view = Gtk.TextView(buffer=self.msg_buffer)
         self.msg_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.msg_view.set_accepts_tab(False)
-        self.msg_view.connect("paste-clipboard", self.on_paste_clipboard)
+        self.own_signals.append((self.msg_view, self.msg_view.connect("paste-clipboard", self.on_paste_clipboard)))
 
         self.msg_scroll = Gtk.ScrolledWindow()
         self.msg_scroll.set_child(self.msg_view)
@@ -318,11 +320,11 @@ class ChatPage(Gtk.Box):
 
         key_controller = Gtk.EventControllerKey()
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        key_controller.connect("key-pressed", self.on_key_pressed)
+        self.own_signals.append((key_controller, key_controller.connect("key-pressed", self.on_key_pressed)))
         self.msg_view.add_controller(key_controller)
 
         self.btn_send = Gtk.Button(icon_name="mail-send-symbolic", css_classes=["suggested-action", "btn-green", "circular"])
-        self.btn_send.connect("clicked", lambda b: GLib.idle_add(lambda: self.on_send(b) or False))
+        self.own_signals.append((self.btn_send, self.btn_send.connect("clicked", lambda b: GLib.idle_add(lambda: self.on_send(b) or False))))
         self.btn_send.set_valign(Gtk.Align.CENTER)
 
         input_box.append(self.btn_send)
@@ -644,7 +646,7 @@ class ChatPage(Gtk.Box):
 
                 btn_jump = Gtk.Button(icon_name="go-next-symbolic", css_classes=["flat", "circular"])
                 btn_jump.set_valign(Gtk.Align.CENTER)
-                btn_jump.connect("clicked", lambda b, mid=msg_id: GLib.idle_add(lambda: [self.load_context_for_message(mid), self.content_stack.set_visible_child_name("chat")] and False))
+                self.own_signals.append((btn_jump, btn_jump.connect("clicked", lambda b, mid=msg_id: GLib.idle_add(lambda: [self.load_context_for_message(mid), self.content_stack.set_visible_child_name("chat")] and False))))
                 row.add_suffix(btn_jump)
 
                 self.search_results_list.append(row)
@@ -756,7 +758,7 @@ class ChatPage(Gtk.Box):
             entry = Gtk.Entry(placeholder_text=_("Set group name..."))
             current_name = self.contact_name if self.contact_name != ", ".join(self.recipients) else ""
             entry.set_text(current_name)
-            entry.connect("activate", lambda b: self.on_group_rename(b))
+            self.own_signals.append((entry, entry.connect("activate", lambda b: self.on_group_rename(b))))
             box.append(lbl)
             box.append(entry)
             box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
@@ -765,7 +767,7 @@ class ChatPage(Gtk.Box):
         self.sw_mute.set_subtitle(_("Messages arrive without a notification"))
         self.sw_mute.set_active(self.app_window.gsettings_mgr.is_conversation_muted(
             self.conversation_id()))
-        self.sw_mute.connect("notify::active", self.on_mute_toggled)
+        self.own_signals.append((self.sw_mute, self.sw_mute.connect("notify::active", self.on_mute_toggled)))
         grp_mute = Adw.PreferencesGroup()
         grp_mute.add(self.sw_mute)
         box.append(grp_mute)
@@ -825,7 +827,7 @@ class ChatPage(Gtk.Box):
             def handle_edit_click(n=rec):
                 self.btn_menu.set_active(False)
                 GLib.timeout_add(50, lambda: self.app_window.present_edit_contact(number_preset=n) or False)
-            b_edit.connect("clicked", lambda b, n=rec: handle_edit_click(n))
+            self.own_signals.append((b_edit, b_edit.connect("clicked", lambda b, n=rec: handle_edit_click(n))))
 
             can_call = not any(c.isalpha() for c in rec)
             b_call = Gtk.Button(icon_name="call-start-symbolic", css_classes=["circular", "call-btn"])
@@ -834,7 +836,7 @@ class ChatPage(Gtk.Box):
             actions_box.append(b_call)
             if can_call:
                 self._recipient_call_btns.append(b_call)
-                b_call.connect("clicked", lambda b, n=rec: GLib.idle_add(lambda: self.app_window.start_call(n) or False))
+                self.own_signals.append((b_call, b_call.connect("clicked", lambda b, n=rec: GLib.idle_add(lambda: self.app_window.start_call(n) or False))))
 
             b_search = Gtk.Button(icon_name="system-search-symbolic", css_classes=["circular"])
             b_search.set_valign(Gtk.Align.CENTER)
@@ -843,7 +845,7 @@ class ChatPage(Gtk.Box):
             def handle_search_click(n=rec):
                 self.btn_menu.set_active(False)
                 self.app_window.search_number_online(n)
-            b_search.connect("clicked", lambda b, n=rec: handle_search_click(n))
+            self.own_signals.append((b_search, b_search.connect("clicked", lambda b, n=rec: handle_search_click(n))))
 
             b_copy = Gtk.Button(icon_name="edit-copy-symbolic", css_classes=["circular"])
             b_copy.set_valign(Gtk.Align.CENTER)
@@ -852,7 +854,7 @@ class ChatPage(Gtk.Box):
             def handle_copy_click(n=rec):
                 self.btn_menu.set_active(False)
                 self.app_window.copy_to_clipboard(n)
-            b_copy.connect("clicked", lambda b, n=rec: handle_copy_click(n))
+            self.own_signals.append((b_copy, b_copy.connect("clicked", lambda b, n=rec: handle_copy_click(n))))
 
             b_blk = Gtk.Button(icon_name="action-unavailable-symbolic", css_classes=["circular"])
             b_blk.set_valign(Gtk.Align.CENTER)
@@ -885,7 +887,7 @@ class ChatPage(Gtk.Box):
 
                 run_in_background(find_entry, on_complete=found)
 
-            b_blk.connect("clicked", lambda b, n=rec: toggle_block(b, n))
+            self.own_signals.append((b_blk, b_blk.connect("clicked", lambda b, n=rec: toggle_block(b, n))))
 
             inner.append(actions_box)
             list_box.append(card)
@@ -902,7 +904,7 @@ class ChatPage(Gtk.Box):
         def handle_del_all(btn):
             self.btn_menu.set_active(False)
             GLib.timeout_add(50, lambda: self.on_delete_conversation(btn) or False)
-        b_del_all.connect("clicked", lambda b: GLib.idle_add(lambda: handle_del_all(b) or False))
+        self.own_signals.append((b_del_all, b_del_all.connect("clicked", lambda b: GLib.idle_add(lambda: handle_del_all(b) or False))))
         box.append(b_del_all)
 
         self.details_revealer.set_child(box)
@@ -1177,7 +1179,7 @@ class ChatPage(Gtk.Box):
             lbl.set_ellipsize(Pango.EllipsizeMode.END)
             lbl.set_max_width_chars(20)
             btn_close = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat", "circular"])
-            btn_close.connect("clicked", lambda b, p=path: GLib.idle_add(lambda: self.remove_attachment_by_path(p) or False))
+            self.own_signals.append((btn_close, btn_close.connect("clicked", lambda b, p=path: GLib.idle_add(lambda: self.remove_attachment_by_path(p) or False))))
             chip.append(lbl)
             chip.append(btn_close)
             self.att_box.append(chip)
@@ -1500,8 +1502,34 @@ class ChatPage(Gtk.Box):
         else:
             self.app_window.ofono.set_active_chat(None)
 
+    def release(self):
+        """Give up everything this page connected, once it has left the screen.
+
+        Unmapping is what saves the draft, and whether it happens before or after the
+        page reports itself hidden is not guaranteed, so do it here when it has not.
+        """
+        if not self._torn_down:
+            self.on_unmap(self)
+
+        for source, handler_id in self.own_signals:
+            if source.handler_is_connected(handler_id):
+                try:
+                    source.disconnect(handler_id)
+                except Exception as e:
+                    logger.debug(f"[ChatPage] Releasing a handler failed: {e}")
+        self.own_signals.clear()
+
+        self.list_view.set_factory(None)
+        self.list_view.set_model(None)
+        self.store.remove_all()
+        self.filter.set_filter_func(None)
+
+        if self.media_controller:
+            self.media_controller.chat_page = None
+
     def on_map(self, widget):
         self._draft_saved = False
+        self._torn_down = False
         self.report_active_chat()
 
         if self.app_window and self.focus_handler_id is None:
@@ -1519,6 +1547,7 @@ class ChatPage(Gtk.Box):
             self.sync_message_statuses()
 
     def on_unmap(self, widget):
+        self._torn_down = True
         self.report_active_chat()
         if not self._draft_saved:
             self.save_draft()
