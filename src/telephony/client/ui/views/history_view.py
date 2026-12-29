@@ -55,8 +55,9 @@ class HistoryView(Adw.Bin):
         self.header_stack = Gtk.Stack()
         self.header_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
 
-        self.filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
-        self.filter_box.set_halign(Gtk.Align.CENTER)
+        self.filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.filter_box.set_margin_start(12)
+        self.filter_box.set_margin_end(12)
         self.filter_box.set_margin_top(12)
         self.filter_box.set_margin_bottom(12)
         self.setup_filter_ui()
@@ -157,10 +158,13 @@ class HistoryView(Adw.Bin):
         self.setup_date_popover()
         self.filter_box.append(self.btn_date)
 
+        self.filter_box.append(Gtk.Box(hexpand=True))
+
         self.btn_search = Gtk.Button(icon_name="system-search-symbolic")
         self.btn_search.add_css_class("circular")
         self.btn_search.add_css_class("gray-btn")
         self.btn_search.set_size_request(34, 34)
+        self.btn_search.set_tooltip_text(_("Search Number"))
         self.btn_search.connect("clicked", lambda b: GLib.idle_add(lambda: self.toggle_search_mode(True) or False))
         self.filter_box.append(self.btn_search)
 
