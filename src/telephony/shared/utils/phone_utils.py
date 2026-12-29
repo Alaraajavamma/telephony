@@ -16,10 +16,23 @@ from telephony.shared.utils.ofono_utils import get_first_non_hfp_modem
 from telephony.shared.utils.region_utils import get_system_region
 
 
+DIALABLE_CHARACTERS = "0123456789+*#-() ."
+
+
 def is_ussd_code(number):
     """A dial string the network answers over the USSD interface instead of placing a call, like *99# or *123*1#."""
     text = str(number or "").strip()
     return (text.startswith("*") or text.startswith("#")) and text.endswith("#")
+
+
+def is_dialable_input(text):
+    """Whether what was typed could be a number at all, as opposed to a name being searched for.
+
+    normalize_number hands back anything containing a letter unchanged, so its result
+    is no help in telling a number apart from a word.
+    """
+    typed = str(text or "").strip()
+    return bool(typed) and all(c in DIALABLE_CHARACTERS for c in typed)
 
 
 def normalize_number(number, permissive=False):

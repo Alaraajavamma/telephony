@@ -12,7 +12,7 @@ from telephony.shared.utils.log_utils import logger
 from gettext import gettext as _
 
 from telephony.shared.constants import SCROLL_SETTLE_MS
-from telephony.shared.utils.phone_utils import normalize_number
+from telephony.shared.utils.phone_utils import normalize_number, is_dialable_input
 from telephony.client.utils.contact_display_utils import resolve_contact_name
 from telephony.client.utils.locale_utils import get_date_format
 from telephony.client.ui.widgets.messages_rows_widget import ConversationRowFactory
@@ -692,7 +692,7 @@ class MessagesView(Adw.Bin):
         norm_query = normalize_number(query)
 
         manual_entry_row = None
-        if norm_query and len(norm_query) >= 2:
+        if is_dialable_input(query) and len(norm_query) >= 2:
             row_box = Gtk.Box(spacing=12)
             row_box.set_margin_start(8)
             row_box.set_margin_end(8)
@@ -803,6 +803,7 @@ class MessagesView(Adw.Bin):
         run_in_background(bg_task)
 
     def search_conversations(self, query, contact_results):
+        """Find existing conversations matching the query by group name, number or member."""
         q = query.strip().lower()
         if not q:
             return []
@@ -828,8 +829,8 @@ class MessagesView(Adw.Bin):
             if custom and q in custom.lower():
                 hit = True
             elif norm_query and len(norm_query) >= 3 and any(norm_query in p for p in participants):
-                hit = is_group
-            elif is_group and contact_numbers and any(p in contact_numbers for p in participants):
+                hit = True
+            elif contact_numbers and any(p in contact_numbers for p in participants):
                 hit = True
 
             if hit:
