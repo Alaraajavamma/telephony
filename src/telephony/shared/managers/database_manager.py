@@ -30,6 +30,20 @@ HISTORY_COLUMNS = ("id", "number", "name", "direction", "duration",
                    "disconnect_reason")
 
 
+def fts_match_query(query):
+    """Turn what somebody typed into a prefix MATCH expression fts5 will accept.
+
+    Bare words go into fts5 as syntax, so an apostrophe or a bracket raises a syntax
+    error rather than finding nothing, and the search returns empty with no sign of
+    why. Quoting each word hands it over as a literal string instead.
+    """
+    terms = []
+    for word in query.split():
+        escaped = word.replace('"', '""')
+        terms.append(f'"{escaped}"*')
+    return " AND ".join(terms)
+
+
 class DatabaseManager(GObject.Object):
 
     __gsignals__ = {
@@ -858,8 +872,7 @@ class DatabaseManager(GObject.Object):
             with self.lock:
                 c = self.conn_messages.cursor()
 
-                words = query.split()
-                fts_query = " AND ".join([f"{w}*" for w in words])
+                fts_query = fts_match_query(query)
 
                 sql = """
                     SELECT m.remote_number, m.body, m.timestamp, m.id
